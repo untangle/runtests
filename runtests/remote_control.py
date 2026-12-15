@@ -57,26 +57,27 @@ def run_command(command, host=None, stdout=False, nowait=False):
             sys.stdout.flush()
         if nowait:
             ssh_command += " & " # don't wait for process to complete
-        proc = subprocess.Popen(ssh_command, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        proc = subprocess.Popen(ssh_command, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
-        # If nowait, sleep for a second to give time for the ssh to connect and run the command before returning
+        # Allow background commands time to start.
         if nowait:
             time.sleep(1)
-            if stdout:
-                return proc.communicate()[0].strip().decode("utf-8", errors="ignore")
-            else:
+            if not stdout:
                 return 0
 
-        result = proc.wait()
-        output = proc.communicate()[0].strip().decode("utf-8", errors="ignore")
-        sys.stdout.reconfigure(encoding='utf-8')
-        print("Result  : %i"  % result)
-        print("Output  : %s"  % output)
+        output_bytes, error_bytes = proc.communicate()
+        result = proc.returncode
+        output = output_bytes.strip().decode("utf-8", errors="ignore")
+        diagnostics = error_bytes.strip().decode("utf-8", errors="ignore")
+
+        print("Result  : %i" % result)
+        print("Output  : %s" % output)
+        if diagnostics:
+            print("SSH stderr: %s" % diagnostics)
         sys.stdout.flush()
         if stdout:
             return output
-        else:
-            return result
+        return result
     finally:
         if logfile != None:
             __restore_output()
