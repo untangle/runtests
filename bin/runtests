@@ -428,7 +428,7 @@ exit_flag = False
 interrupt_count = 0
 parser = ArgumentParser()
 script_args = parser.parse_args()
-logfile = open(parser.logfile, 'w')
+logfile = open(parser.logfile, 'w', encoding='utf-8')
 
 signal.signal(signal.SIGINT, signal_handler)
 

@@ -11,7 +11,8 @@ host_username = "testshell"
 host_key_file = "/usr/lib/runtests/test_shell.key"
 logfile = None
 verbosity = 0
-ssh_options = "-o StrictHostKeyChecking=no -o ConnectTimeout=300 -o ConnectionAttempts=15"
+# Older SSH clients do not recognize WarnWeakCrypto.
+ssh_options = "-o StrictHostKeyChecking=no -o ConnectTimeout=300 -o ConnectionAttempts=15 -o IgnoreUnknown=WarnWeakCrypto -o WarnWeakCrypto=no"
 quick_tests_only = False
 interface_external = 0
 hostname = None
@@ -34,10 +35,16 @@ def __restore_output():
     sys.stdout = __orig_stdout
     sys.stderr = __orig_stderr
 
+def __log(message):
+    """Log safely even when the runner supplies a non-UTF-8 stream."""
+    encoding = getattr(sys.stdout, "encoding", None) or "utf-8"
+    message = message.encode(encoding, errors="backslashreplace").decode(encoding)
+    print(message)
+
 def run_command(command, host=None, stdout=False, nowait=False):
     """runs a given command on the specified host (or the default client IP if host = None)
     returns the exit code of the command
-    if stdout=True returns the output of the command
+    if stdout=True returns the merged remote stdout and stderr (not SSH diagnostics)
     if nowait=True returns the initial output if stdout=True, 0 otherwise"""
     global client_ip, host_username, host_key_file, ssh_options, logfile, verbosity
     if host is None:
@@ -48,12 +55,16 @@ def run_command(command, host=None, stdout=False, nowait=False):
 
     result = 1
     try:
-        ssh_command = "ssh %s -i %s %s@%s \"%s\"" % (ssh_options, host_key_file, host_username, host, command)
+        # Merge stderr on the remote host, before SSH adds its own diagnostics.
+        # Group the whole command so pipelines, compound commands and trailing
+        # comments keep working. Retain the existing local shell quoting rules.
+        remote_command = "{\n%s\n} 2>&1" % command
+        ssh_command = "ssh %s -i %s %s@%s \"%s\"" % (ssh_options, host_key_file, host_username, host, remote_command)
         # if verbosity > 1:
         #   print("\nSSH cmd : %s" % ssh_command)
         if verbosity > 0:
-            print("\nClient  : %s" % host)
-            print("Command : %s" % command)
+            __log("\nClient  : %s" % host)
+            __log("Command : %s" % command)
             sys.stdout.flush()
         if nowait:
             ssh_command += " & " # don't wait for process to complete
@@ -70,10 +81,10 @@ def run_command(command, host=None, stdout=False, nowait=False):
         output = output_bytes.strip().decode("utf-8", errors="ignore")
         diagnostics = error_bytes.strip().decode("utf-8", errors="ignore")
 
-        print("Result  : %i" % result)
-        print("Output  : %s" % output)
+        __log("Result  : %i" % result)
+        __log("Output  : %s" % output)
         if diagnostics:
-            print("SSH stderr: %s" % diagnostics)
+            __log("SSH stderr: %s" % diagnostics)
         sys.stdout.flush()
         if stdout:
             return output
