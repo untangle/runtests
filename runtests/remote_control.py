@@ -51,7 +51,7 @@ def run_command(command, host=None, stdout=False, nowait=False):
     if host is None:
         host = client_ip
 
-    if logfile != None:
+    if logfile is not None:
         __redirect_output(logfile)
 
     result = 1
@@ -86,7 +86,7 @@ def run_command(command, host=None, stdout=False, nowait=False):
             return output
         return result
     finally:
-        if logfile != None:
+        if logfile is not None:
             __restore_output()
 
 def is_online(tries=5, host=None):
