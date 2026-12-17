@@ -11,7 +11,8 @@ host_username = "testshell"
 host_key_file = "/usr/lib/runtests/test_shell.key"
 logfile = None
 verbosity = 0
-# Older SSH clients do not recognize WarnWeakCrypto.
+# Suppress weak-crypto warnings so exact-output checks retain command output.
+# IgnoreUnknown must precede WarnWeakCrypto for older SSH clients.
 ssh_options = "-o StrictHostKeyChecking=no -o ConnectTimeout=300 -o ConnectionAttempts=15 -o IgnoreUnknown=WarnWeakCrypto -o WarnWeakCrypto=no"
 quick_tests_only = False
 interface_external = 0
