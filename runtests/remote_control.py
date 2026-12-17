@@ -44,7 +44,7 @@ def __log(message):
 def run_command(command, host=None, stdout=False, nowait=False):
     """runs a given command on the specified host (or the default client IP if host = None)
     returns the exit code of the command
-    if stdout=True returns the merged remote stdout and stderr (not SSH diagnostics)
+    if stdout=True returns merged stdout and stderr, including SSH errors
     if nowait=True returns the initial output if stdout=True, 0 otherwise"""
     global client_ip, host_username, host_key_file, ssh_options, logfile, verbosity
     if host is None:
@@ -55,11 +55,9 @@ def run_command(command, host=None, stdout=False, nowait=False):
 
     result = 1
     try:
-        # Merge stderr on the remote host, before SSH adds its own diagnostics.
-        # Group the whole command so pipelines, compound commands and trailing
-        # comments keep working. Retain the existing local shell quoting rules.
-        remote_command = "{\n%s\n} 2>&1" % command
-        ssh_command = "ssh %s -i %s %s@%s \"%s\"" % (ssh_options, host_key_file, host_username, host, remote_command)
+        # Preserve legacy command quoting and support non-POSIX remote shells.
+        # Merge output locally; the SSH option above suppresses crypto warnings.
+        ssh_command = "ssh %s -i %s %s@%s \"%s\"" % (ssh_options, host_key_file, host_username, host, command)
         # if verbosity > 1:
         #   print("\nSSH cmd : %s" % ssh_command)
         if verbosity > 0:
@@ -68,7 +66,7 @@ def run_command(command, host=None, stdout=False, nowait=False):
             sys.stdout.flush()
         if nowait:
             ssh_command += " & " # don't wait for process to complete
-        proc = subprocess.Popen(ssh_command, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        proc = subprocess.Popen(ssh_command, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 
         # Allow background commands time to start.
         if nowait:
@@ -76,15 +74,12 @@ def run_command(command, host=None, stdout=False, nowait=False):
             if not stdout:
                 return 0
 
-        output_bytes, error_bytes = proc.communicate()
+        output_bytes, _ = proc.communicate()
         result = proc.returncode
         output = output_bytes.strip().decode("utf-8", errors="ignore")
-        diagnostics = error_bytes.strip().decode("utf-8", errors="ignore")
 
         __log("Result  : %i" % result)
         __log("Output  : %s" % output)
-        if diagnostics:
-            __log("SSH stderr: %s" % diagnostics)
         sys.stdout.flush()
         if stdout:
             return output
